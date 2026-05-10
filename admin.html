@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel | Portfolio Manager</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: #0f172a; color: #e2e8f0; padding: 2rem; }
+        .admin-container { max-width: 1100px; margin: 0 auto; }
+        .card { background: #1e293b; border-radius: 1.5rem; padding: 1.8rem; margin-bottom: 2rem; border: 1px solid #334155; }
+        h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+        h2 { font-size: 1.4rem; margin: 1rem 0 1rem 0; border-left: 4px solid #3b82f6; padding-left: 0.75rem; }
+        input, textarea { width: 100%; padding: 0.75rem; background: #0f172a; border: 1px solid #334155; border-radius: 0.75rem; color: white; margin-bottom: 1rem; font-family: inherit; }
+        button { background: #3b82f6; border: none; padding: 0.6rem 1.2rem; border-radius: 2rem; font-weight: 500; color: white; cursor: pointer; transition: 0.2s; margin-right: 0.6rem; margin-top: 0.3rem; }
+        button:hover { background: #2563eb; transform: scale(0.97); }
+        .danger-btn { background: #ef4444; }
+        .danger-btn:hover { background: #dc2626; }
+        .item-list { background: #0f172a; border-radius: 1rem; padding: 0.8rem; margin-bottom: 1rem; }
+        .item { background: #1e293b; padding: 1rem; border-radius: 1rem; margin-bottom: 0.7rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+        .login-form { max-width: 400px; margin: 5rem auto; background: #1e293b; padding: 2rem; border-radius: 2rem; text-align: center; }
+        .badge { background: #2dd4bf20; color: #5eead4; padding: 0.2rem 0.6rem; border-radius: 30px; font-size: 0.7rem; }
+        hr { border-color: #334155; margin: 1rem 0; }
+        .error-message { background: #7f1a1a; padding: 0.75rem; border-radius: 0.75rem; margin-bottom: 1rem; color: #fecaca; font-size: 0.85rem; }
+        .success-message { background: #14532d; padding: 0.75rem; border-radius: 0.75rem; margin-bottom: 1rem; color: #bbf7d0; }
+    </style>
+</head>
+<body id="adminApp">
+    <div class="admin-container" id="adminContainer"></div>
+    <script>
+        const API_BASE = 'https://sheetdb.io/api/v1/aze92ll26mmmb';
+        const ADMIN_PASSWORD = 'Santonur2077runner';
+        let isAuthenticated = false;
+        let apiKey = '';  // Store the token
+
+        // Helper: Build URL with api_key parameter
+        function buildUrl(baseUrl, sheetName = null, extraParams = {}) {
+            let url = baseUrl;
+            const params = new URLSearchParams();
+            if (apiKey) params.append('api_key', apiKey);
+            if (sheetName) params.append('sheet', sheetName);
+            for (const [key, value] of Object.entries(extraParams)) {
+                if (value !== undefined && value !== null) params.append(key, value);
+            }
+            const queryString = params.toString();
+            if (queryString) url += '?' + queryString;
+            return url;
+        }
+
+        // Generic authenticated request (GET, POST, PATCH, DELETE) with api_key
+        async function apiRequest(method, sheetName, data = null, deleteColumn = null, deleteValue = null) {
+            let url;
+            const headers = { 'Content-Type': 'application/json' };
+
+            if (deleteColumn && deleteValue) {
+                // DELETE specific row: e.g., /api/v1/{api_id}/{column}/{value}?sheet=...
+                url = `${API_BASE}/${deleteColumn}/${encodeURIComponent(deleteValue)}`;
+                const params = new URLSearchParams();
+                if (apiKey) params.append('api_key', apiKey);
+                if (sheetName) params.append('sheet', sheetName);
+                const query = params.toString();
+                if (query) url += '?' + query;
+                const response = await fetch(url, { method: 'DELETE', headers });
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`HTTP ${response.status}: ${errorText}`);
+                }
+                return response.json();
+            }
+
+            // Normal operations (GET, POST, PATCH)
+            if (method === 'GET') {
+                url = buildUrl(API_BASE, sheetName);
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+                return response.json();
+            } else if (method === 'POST') {
+                url = buildUrl(API_BASE, sheetName);
+                const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(data) });
+                if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+                return response.json();
+            } else if (method === 'PATCH') {
+                url = buildUrl(API_BASE, sheetName);
+                const response = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify(data) });
+                if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+                return response.json();
+            }
+        }
+
+        async function fetchSheet(sheetName) {
+            return apiRequest('GET', sheetName);
+        }
+
+        async function updateSheet(sheetName, data) {
+            return apiRequest('PATCH', sheetName, data);
+        }
+
+        async function createSheetRow(sheetName, data) {
+            return apiRequest('POST', sheetName, data);
+        }
+
+        async function deleteRow(sheetName, columnName, columnValue) {
+            return apiRequest('DELETE', sheetName, null, columnName, columnValue);
+        }
+
+        // Test the API key by trying to fetch the profile sheet
+        async function testApiKey(token) {
+            const testApiKey = token;
+            const testUrl = `${API_BASE}?sheet=profile&api_key=${testApiKey}`;
+            try {
+                const response = await fetch(testUrl);
+                if (!response.ok) {
+                    const text = await response.text();
+                    throw new Error(`HTTP ${response.status}: ${text}`);
+                }
+                return true;
+            } catch (err) {
+                console.error('API key test failed:', err);
+                return false;
+            }
+        }
+
+        // Auto-initialize default data if sheets are empty
+        async function ensureDefaultData() {
+            try {
+                const [profile, projects, contact, extra] = await Promise.all([
+                    fetchSheet('profile'), fetchSheet('projects'), fetchSheet('contact'), fetchSheet('extra')
+                ]);
+                if (!profile || profile.length === 0) {
+                    await updateSheet('profile', { pictureurl: 'https://randomuser.me/api/portraits/women/68.jpg', name: 'Alex Morgan', description: 'Creative developer building impactful digital experiences.' });
+                }
+                if (!contact || contact.length === 0) {
+                    await updateSheet('contact', { email: 'hello@alex.dev', phone: '+1 (555) 123-4567' });
+                }
+                if (!projects || projects.length === 0) {
+                    await createSheetRow('projects', { name: 'Sample Project', description: 'This is a demo project. You can edit or delete it.', livelink: 'https://example.com' });
+                }
+                if (!extra || extra.length === 0) {
+                    await createSheetRow('extra', { title: '⚡ Core Skills', content: '<ul><li>React / Next.js</li><li>Node.js</li><li>UI/UX Design</li></ul>' });
+                }
+            } catch (err) {
+                console.error('Error initializing default data:', err);
+                throw err;
+            }
+        }
+
+        // --- Login UI ---
+        function renderLogin(errorMsg = '') {
+            document.getElementById('adminContainer').innerHTML = `
+                <div class="login-form">
+                    <i class="fas fa-lock" style="font-size: 2rem; color:#3b82f6;"></i>
+                    <h2>Admin Access</h2>
+                    ${errorMsg ? `<div class="error-message"><i class="fas fa-exclamation-triangle"></i> ${errorMsg}</div>` : ''}
+                    <input type="password" id="adminPass" placeholder="Admin Password" autocomplete="off">
+                    <input type="password" id="apiToken" placeholder="SheetDB API Key (Bearer Token)" autocomplete="off">
+                    <button id="loginBtn">Authenticate <i class="fas fa-arrow-right"></i></button>
+                    <div class="badge" style="margin-top: 1rem;">
+                        <i class="fas fa-key"></i> Your API key (Bearer token) is required for writes.
+                    </div>
+                </div>
+            `;
+            document.getElementById('loginBtn').addEventListener('click', async () => {
+                const password = document.getElementById('adminPass').value;
+                const token = document.getElementById('apiToken').value.trim();
+                if (password !== ADMIN_PASSWORD) {
+                    renderLogin('Invalid admin password.');
+                    return;
+                }
+                if (!token) {
+                    renderLogin('API key (Bearer token) is mandatory.');
+                    return;
+                }
+                // Test the API key
+                const isValid = await testApiKey(token);
+                if (!isValid) {
+                    renderLogin('API key authentication failed. Please check your SheetDB token and ensure it has write permissions.');
+                    return;
+                }
+                apiKey = token;
+                isAuthenticated = true;
+                try {
+                    await ensureDefaultData();
+                    await renderAdminPanel();
+                } catch (err) {
+                    renderLogin(`Failed to initialize data: ${err.message}`);
+                    isAuthenticated = false;
+                    apiKey = '';
+                }
+            });
+        }
+
+        // --- Admin Dashboard ---
+        async function renderAdminPanel() {
+            const container = document.getElementById('adminContainer');
+            container.innerHTML = `<div style="text-align:center;padding:3rem;"><i class="fas fa-spinner fa-pulse"></i> Loading dashboard...</div>`;
+            try {
+                const [profileData, contactData, projectsData, extrasData] = await Promise.all([
+                    fetchSheet('profile'), fetchSheet('contact'), fetchSheet('projects'), fetchSheet('extra')
+                ]);
+                const profile = profileData?.[0] || {};
+                const contact = contactData?.[0] || {};
+                const projects = Array.isArray(projectsData) ? projectsData : [];
+                const extras = Array.isArray(extrasData) ? extrasData : [];
+
+                let html = `<div class="admin-container">
+                    <div class="card"><h1><i class="fas fa-sliders-h"></i> Portfolio Admin <button id="logoutBtn" class="danger-btn"><i class="fas fa-sign-out-alt"></i> Logout</button></h1></div>
+                    <div class="card"><h2><i class="fas fa-user-circle"></i> Profile</h2>
+                        <input type="text" id="profilePicture" placeholder="Picture URL" value="${escapeHtml(profile.pictureurl || '')}">
+                        <input type="text" id="profileName" placeholder="Full Name" value="${escapeHtml(profile.name || '')}">
+                        <textarea id="profileDescription" rows="3" placeholder="Bio">${escapeHtml(profile.description || '')}</textarea>
+                        <button id="saveProfileBtn">Save Profile</button>
+                    </div>
+                    <div class="card"><h2><i class="fas fa-id-card"></i> Contact</h2>
+                        <input type="email" id="contactEmail" placeholder="Email" value="${escapeHtml(contact.email || '')}">
+                        <input type="text" id="contactPhone" placeholder="Phone" value="${escapeHtml(contact.phone || '')}">
+                        <button id="saveContactBtn">Save Contact</button>
+                    </div>
+                    <div class="card"><h2><i class="fas fa-tasks"></i> Projects (${projects.length})</h2><div id="projectsList"></div><hr><h3>➕ Add New Project</h3>
+                        <input type="text" id="newProjectName" placeholder="Project Name"><textarea id="newProjectDesc" rows="2" placeholder="Description"></textarea><input type="text" id="newProjectLink" placeholder="Live Link URL"><button id="addProjectBtn">Add Project</button>
+                    </div>
+                    <div class="card"><h2><i class="fas fa-cubes"></i> Custom Sections (${extras.length})</h2><div id="extrasList"></div><hr><h3>➕ Add New Section</h3>
+                        <input type="text" id="newExtraTitle" placeholder="Section Title"><textarea id="newExtraContent" rows="3" placeholder="Content (HTML allowed)"></textarea><button id="addExtraBtn">Add Section</button>
+                        <div class="badge" style="margin-top:10px;">HTML tags allowed: &lt;ul&gt;, &lt;li&gt;, &lt;p&gt;, etc.</div>
+                    </div>
+                </div>`;
+                container.innerHTML = html;
+
+                // Render projects list
+                function renderProjects() {
+                    const projDiv = document.getElementById('projectsList');
+                    if (!projDiv) return;
+                    if (!projects.length) { projDiv.innerHTML = '<div class="item-list">✨ No projects yet.</div>'; return; }
+                    let list = '<div class="item-list">';
+                    projects.forEach((p, idx) => {
+                        const nameEsc = escapeHtml(p.name);
+                        list += `<div class="item"><div><strong>${nameEsc}</strong><br><small>${escapeHtml(p.description?.substring(0,80))}</small><br><span class="badge">🔗 ${escapeHtml(p.livelink || 'no link')}</span></div>
+                        <div><button class="editProjBtn" data-name="${nameEsc}" data-desc="${escapeHtml(p.description||'')}" data-link="${escapeHtml(p.livelink||'')}">✏️ Edit</button>
+                        <button class="delProjBtn" data-name="${nameEsc}" style="background:#b91c1c;">🗑️ Delete</button></div></div>`;
+                    });
+                    list += `</div>`;
+                    projDiv.innerHTML = list;
+                    // Edit
+                    document.querySelectorAll('.editProjBtn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const oldName = btn.getAttribute('data-name');
+                            const newName = prompt('New project name:', oldName); if (!newName) return;
+                            const newDesc = prompt('Description:', btn.getAttribute('data-desc'));
+                            const newLink = prompt('Live link URL:', btn.getAttribute('data-link'));
+                            try {
+                                await apiRequest('PATCH', 'projects', { name: newName, description: newDesc, livelink: newLink || '' }, null, null, { 'name': oldName });
+                                // Alternative: use PATCH with search parameter via URL? SheetDB supports PATCH with query.
+                                // Simpler: use the updateSheet function but it updates entire sheet. Better to use row-level PATCH.
+                                // Let's use the row-level endpoint: PATCH /api/{api_id}/{column}/{value}?sheet=...
+                                const patchUrl = `${API_BASE}/name/${encodeURIComponent(oldName)}?sheet=projects&api_key=${apiKey}`;
+                                const patchRes = await fetch(patchUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newName, description: newDesc, livelink: newLink || '' }) });
+                                if (!patchRes.ok) throw new Error(await patchRes.text());
+                                alert('✅ Updated');
+                                await renderAdminPanel();
+                            } catch(e) { alert('Update failed: ' + e.message); }
+                        });
+                    });
+                    // Delete
+                    document.querySelectorAll('.delProjBtn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const name = btn.getAttribute('data-name');
+                            if (confirm(`Delete project "${name}"?`)) {
+                                try {
+                                    await deleteRow('projects', 'name', name);
+                                    alert('Deleted');
+                                    await renderAdminPanel();
+                                } catch(e) { alert('Delete failed: ' + e.message); }
+                            }
+                        });
+                    });
+                }
+                function renderExtras() {
+                    const extraDiv = document.getElementById('extrasList');
+                    if (!extraDiv) return;
+                    if (!extras.length) { extraDiv.innerHTML = '<div class="item-list">📦 No custom sections.</div>'; return; }
+                    let list = '<div class="item-list">';
+                    extras.forEach((s, idx) => {
+                        list += `<div class="item"><div><strong>${escapeHtml(s.title)}</strong><br><small>${escapeHtml(s.content?.substring(0,70))}</small></div>
+                        <div><button class="editExtraBtn" data-title="${escapeHtml(s.title)}" data-content="${escapeHtml(s.content||'')}">✏️ Edit</button>
+                        <button class="delExtraBtn" data-title="${escapeHtml(s.title)}" style="background:#b91c1c;">🗑️ Delete</button></div></div>`;
+                    });
+                    list += `</div>`;
+                    extraDiv.innerHTML = list;
+                    document.querySelectorAll('.editExtraBtn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const oldTitle = btn.getAttribute('data-title');
+                            const newTitle = prompt('Section title:', oldTitle); if (!newTitle) return;
+                            const newContent = prompt('Content (HTML allowed):', btn.getAttribute('data-content'));
+                            try {
+                                const patchUrl = `${API_BASE}/title/${encodeURIComponent(oldTitle)}?sheet=extra&api_key=${apiKey}`;
+                                const patchRes = await fetch(patchUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: newTitle, content: newContent || '' }) });
+                                if (!patchRes.ok) throw new Error(await patchRes.text());
+                                alert('✅ Updated');
+                                await renderAdminPanel();
+                            } catch(e) { alert('Error: ' + e.message); }
+                        });
+                    });
+                    document.querySelectorAll('.delExtraBtn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const title = btn.getAttribute('data-title');
+                            if (confirm(`Delete section "${title}"?`)) {
+                                try {
+                                    await deleteRow('extra', 'title', title);
+                                    alert('Deleted');
+                                    await renderAdminPanel();
+                                } catch(e) { alert('Delete failed: ' + e.message); }
+                            }
+                        });
+                    });
+                }
+
+                // Save profile
+                document.getElementById('saveProfileBtn').addEventListener('click', async () => {
+                    const data = {
+                        pictureurl: document.getElementById('profilePicture').value,
+                        name: document.getElementById('profileName').value,
+                        description: document.getElementById('profileDescription').value
+                    };
+                    try {
+                        await updateSheet('profile', data);
+                        alert('Profile saved');
+                        await renderAdminPanel();
+                    } catch(e) { alert('Error: ' + e.message); }
+                });
+                // Save contact
+                document.getElementById('saveContactBtn').addEventListener('click', async () => {
+                    const data = { email: document.getElementById('contactEmail').value, phone: document.getElementById('contactPhone').value };
+                    try {
+                        await updateSheet('contact', data);
+                        alert('Contact saved');
+                        await renderAdminPanel();
+                    } catch(e) { alert('Error: ' + e.message); }
+                });
+                // Add project
+                document.getElementById('addProjectBtn').addEventListener('click', async () => {
+                    const name = document.getElementById('newProjectName').value.trim();
+                    if (!name) { alert('Project name required'); return; }
+                    const desc = document.getElementById('newProjectDesc').value.trim();
+                    const link = document.getElementById('newProjectLink').value.trim();
+                    try {
+                        await createSheetRow('projects', { name, description: desc, livelink: link || '' });
+                        alert('Project added');
+                        await renderAdminPanel();
+                    } catch(e) { alert('Add failed: ' + e.message); }
+                });
+                // Add extra
+                document.getElementById('addExtraBtn').addEventListener('click', async () => {
+                    const title = document.getElementById('newExtraTitle').value.trim();
+                    if (!title) { alert('Section title required'); return; }
+                    const content = document.getElementById('newExtraContent').value;
+                    try {
+                        await createSheetRow('extra', { title, content: content || '<p>New custom section</p>' });
+                        alert('Section added');
+                        await renderAdminPanel();
+                    } catch(e) { alert('Add failed: ' + e.message); }
+                });
+                // Logout
+                document.getElementById('logoutBtn').addEventListener('click', () => {
+                    isAuthenticated = false;
+                    apiKey = '';
+                    renderLogin();
+                });
+                renderProjects();
+                renderExtras();
+            } catch (err) {
+                container.innerHTML = `<div class="card"><h2>Error</h2><p>${escapeHtml(err.message)}</p><button onclick="renderLogin()">Back to Login</button></div>`;
+            }
+        }
+
+        function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])); }
+        renderLogin();
+    </script>
+</body>
+</html>
